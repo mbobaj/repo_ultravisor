@@ -1,3 +1,5 @@
+import html
+import re
 import sys
 from datetime import datetime, timezone
 
@@ -8,31 +10,62 @@ from sources import detect_source, github, gitlab
 
 SOURCES = {"github": github, "gitlab": gitlab}
 
+def md_to_tg_html(text: str) -> str:
+    """Convierte Markdown básico a HTML que Telegram entiende."""
+    text = html.escape(text)
+
+    # [texto](url) -> <a href="url">texto</a>
+    text = re.sub(r'\[([^\]]+)\]\((https?://[^\)]+)\)', r'<a href="\2">\1</a>', text)
+
+    # **negrita** -> <b>negrita</b>
+    text = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', text)
+
+    # *cursiva* -> <i>cursiva</i> (solo si no es lista)
+    text = re.sub(r'(?<!\*)\*(?!\s)([^*\n]+?)\*(?!\*)', r'<i>\1</i>', text)
+
+    # `código` -> <code>código</code>
+    text = re.sub(r'`([^`\n]+)`', r'<code>\1</code>', text)
+
+    # ## Título -> <b>Título</b>
+    text = re.sub(r'^#{1,6}\s*(.+)$', r'<b>\1</b>', text, flags=re.MULTILINE)
+
+    # listas "- item" -> "• item"
+    text = re.sub(r'^-\s+', '• ', text, flags=re.MULTILINE)
+
+    return text
+
 def format_release(name: str, source: str, rel: dict) -> str:
     lines = [
-        f"📦 <b>{name}</b>",
+        f"📦 <b>{html.escape(name)}</b>",
         f"SOURCE: {source.capitalize()}",
         f"TYPE: new release",
     ]
     if rel.get("date"):
         lines.append(f"📅 {rel['date'][:10]}")
     if rel.get("tag"):
-        lines.append(f"🏷️ {rel['tag']}")
+        lines.append(f"🏷️ {html.escape(str(rel['tag']))}")
     if rel.get("body"):
-        lines.append(f"📝 {rel['body']}")
+        body = md_to_tg_html(rel["body"])
+        # Telegram limita a 4096 chars por mensaje; dejamos margen
+        if len(body) > 2500:
+            body = body[:2500].rsplit(" ", 1)[0] + "…"
+        lines.append(f"📝 {body}")
     if rel.get("url"):
-        lines.append(rel["url"])
+        lines.append(f'<a href="{html.escape(rel["url"])}">Ver release</a>')
     return "\n".join(lines)
 
 def format_commit(name: str, source: str, c: dict) -> str:
-    return "\n".join([
-        f"📦 <b>{name}</b>",
+    lines = [
+        f"📦 <b>{html.escape(name)}</b>",
         f"SOURCE: {source.capitalize()}",
         f"TYPE: new commit",
-        f"📅 {c['date'][:10] if c.get('date') else ''}",
-        f"💬 {c['message']}",
-        c.get("url") or "",
-    ])
+    ]
+    if c.get("date"):
+        lines.append(f"📅 {c['date'][:10]}")
+    lines.append(f"💬 {md_to_tg_html(c['message'])}")
+    if c.get("url"):
+        lines.append(f'<a href="{html.escape(c["url"])}">Ver commit</a>')
+    return "\n".join(lines)
 
 def process_telegram_commands(conn):
     last_id = None
@@ -52,14 +85,14 @@ def process_telegram_commands(conn):
                 if det:
                     src, slug, name = det
                     db.add_repo(conn, arg, src, name)
-                    bot.send(f"✅ Agregado: {name} ({src})")
+                    bot.send(f"✅ Agregado: {html.escape(name)} ({src})")
                 else:
-                    bot.send(f"❌ URL no reconocida: {arg}")
+                    bot.send(f"❌ URL no reconocida: {html.escape(arg)}")
             elif cmd == "/remove" and arg:
                 if db.remove_repo(conn, arg):
-                    bot.send(f"🗑️ Removido: {arg}")
+                    bot.send(f"🗑️ Removido: {html.escape(arg)}")
                 else:
-                    bot.send(f"❌ No encontré: {arg}")
+                    bot.send(f"❌ No encontré: {html.escape(arg)}")
             elif cmd == "/list":
                 rows = db.list_repos(conn)
                 if not rows:
@@ -67,19 +100,23 @@ def process_telegram_commands(conn):
                 else:
                     lines = ["<b>Repos seguidos:</b>"]
                     for url, src, name, rel, com, wc in rows:
-                        lines.append(f"• {name} ({src}) — release: {rel or '—'} — commits: {'on' if wc else 'off'}")
+                        lines.append(
+                            f"• {html.escape(name)} ({src}) — release: {html.escape(rel or '—')} — commits: {'on' if wc else 'off'}"
+                        )
                     bot.send("\n".join(lines))
             elif cmd == "/commits" and arg:
                 parts2 = arg.split()
                 if len(parts2) == 2 and parts2[1].lower() in ("on", "off"):
                     url, state = parts2
                     db.set_watch_commits(conn, url, state.lower() == "on")
-                    bot.send(f"🔁 Commits para {url}: {state.lower()}")
+                    bot.send(f"🔁 Commits para {html.escape(url)}: {state.lower()}")
                 else:
-                    bot.send("Uso: /commits <url> on|off")
+                    bot.send("Uso: /commits &lt;url&gt; on|off")
             elif cmd == "/status":
                 rows = db.list_repos(conn)
-                bot.send(f"🟢 Activo. Repos: {len(rows)}. Última corrida: {datetime.now(timezone.utc).isoformat()}")
+                bot.send(
+                    f"🟢 Activo. Repos: {len(rows)}. Última corrida: {datetime.now(timezone.utc).isoformat()}"
+                )
         conn.execute("INSERT OR IGNORE INTO processed_messages (update_id) VALUES (?)", (uid,))
         conn.commit()
 
