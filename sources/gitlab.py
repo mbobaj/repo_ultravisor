@@ -22,7 +22,7 @@ def latest_release(slug: str, token: str | None) -> dict | None:
     return {
         "tag": rel.get("tag_name"),
         "date": rel.get("released_at"),
-        "body": (rel.get("description") or "")[:300],
+        "body": (rel.get("description") or "")[:1500],
         "url": rel.get("_links", {}).get("self") or rel.get("tag_name"),
     }
 

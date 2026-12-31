@@ -47,8 +47,8 @@ def format_release(name: str, source: str, rel: dict) -> str:
     if rel.get("body"):
         body = md_to_tg_html(rel["body"])
         # Telegram limita a 4096 chars por mensaje; dejamos margen
-        if len(body) > 2500:
-            body = body[:2500].rsplit(" ", 1)[0] + "…"
+        if len(body) > 3000:
+            body = body[:3000].rsplit(" ", 1)[0] + "…"
         lines.append(f"📝 {body}")
     if rel.get("url"):
         lines.append(f'<a href="{html.escape(rel["url"])}">Ver release</a>')

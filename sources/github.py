@@ -17,7 +17,7 @@ def latest_release(slug: str, token: str | None) -> dict | None:
     return {
         "tag": data.get("tag_name") or data.get("id"),
         "date": data.get("published_at") or data.get("created_at"),
-        "body": (data.get("body") or "")[:300],
+        "body": (data.get("body") or "")[:1500],
         "url": data.get("html_url"),
     }
 
