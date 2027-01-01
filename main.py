@@ -5,6 +5,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import bot
 import config
@@ -146,6 +147,7 @@ def process_telegram_commands(conn):
         conn.commit()
 
 def poll_repos(conn):
+    had_news = False
     for url, source, name, last_rel, last_commit, watch_commits in db.get_repos(conn):
         mod = SOURCES[source]
         slug = url.split("://")[-1].split("/", 1)[-1].rstrip("/")
@@ -157,6 +159,7 @@ def poll_repos(conn):
         if rel and rel["tag"] != last_rel:
             bot.send(format_release(name, source, rel))
             db.update_release(conn, url, rel["tag"], rel.get("date") or "")
+            had_news = True
         if watch_commits:
             try:
                 c = mod.latest_commit(slug, config.GITHUB_TOKEN if source == "github" else None)
@@ -166,6 +169,8 @@ def poll_repos(conn):
             if c and c["sha"] != last_commit:
                 bot.send(format_commit(name, source, c))
                 db.update_commit(conn, url, c["sha"])
+                had_news = True
+    return had_news
 
 def main():
     conn = db.init_db()
