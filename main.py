@@ -177,7 +177,8 @@ def main():
     check_workflow_update(conn)
     process_telegram_commands(conn)
     had_news = poll_repos(conn)
-    if not had_news:
+    now = datetime.now(ZoneInfo("America/Santiago"))
+    if now.hour in (12, 15, 18, 21) and not had_news:
         bot.send("⏰ <b>Workflow ejecutado</b>\nSin novedades por ahora.")
     conn.close()
 
