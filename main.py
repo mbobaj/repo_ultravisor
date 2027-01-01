@@ -174,8 +174,11 @@ def poll_repos(conn):
 
 def main():
     conn = db.init_db()
+    check_workflow_update(conn)
     process_telegram_commands(conn)
-    poll_repos(conn)
+    had_news = poll_repos(conn)
+    if not had_news:
+        bot.send("⏰ <b>Workflow ejecutado</b>\nSin novedades por ahora.")
     conn.close()
 
 if __name__ == "__main__":
