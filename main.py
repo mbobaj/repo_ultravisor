@@ -1,12 +1,37 @@
+import hashlib
 import html
 import re
 import sys
+from datetime import datetime
+from pathlib import Path
 from datetime import datetime, timezone
 
 import bot
 import config
 import db
 from sources import detect_source, github, gitlab
+
+
+
+def fmt_date(iso: str) -> str:
+    try:
+        dt = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+        return dt.strftime("%d-%m-%Y")
+    except Exception:
+        return iso[:10]
+
+def check_workflow_update(conn):
+    wf = Path(".github/workflows/watch.yml")
+    if not wf.exists():
+        return
+    h = hashlib.sha256(wf.read_bytes()).hexdigest()
+    last = db.get_workflow_hash(conn)
+    if last is None:
+        db.set_workflow_hash(conn, h)
+        return
+    if h != last:
+        bot.send("⏰ <b>Workflow actualizado</b>\nSe actualizó el workflow, nada por ahora.")
+        db.set_workflow_hash(conn, h)
 
 SOURCES = {"github": github, "gitlab": gitlab}
 
@@ -41,7 +66,7 @@ def format_release(name: str, source: str, rel: dict) -> str:
         f"TYPE: new release",
     ]
     if rel.get("date"):
-        lines.append(f"📅 {rel['date'][:10]}")
+        lines.append(f"📅 {fmt_date(rel['date'])}")
     if rel.get("tag"):
         lines.append(f"🏷️ {html.escape(str(rel['tag']))}")
     if rel.get("body"):
@@ -61,7 +86,7 @@ def format_commit(name: str, source: str, c: dict) -> str:
         f"TYPE: new commit",
     ]
     if c.get("date"):
-        lines.append(f"📅 {c['date'][:10]}")
+        lines.append(f"📅 {fmt_date(c['date'])}")
     lines.append(f"💬 {md_to_tg_html(c['message'])}")
     if c.get("url"):
         lines.append(f'<a href="{html.escape(c["url"])}">Ver commit</a>')

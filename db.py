@@ -20,6 +20,12 @@ def init_db():
             update_id INTEGER PRIMARY KEY
         )
     """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS meta (
+            key TEXT PRIMARY KEY,
+            value TEXT
+        )
+    """)
     conn.commit()
     return conn
 
@@ -51,4 +57,13 @@ def update_commit(conn, url, sha):
 
 def set_watch_commits(conn, url, enabled):
     conn.execute("UPDATE repos SET watch_commits = ? WHERE url = ?", (1 if enabled else 0, url))
+    conn.commit()
+
+
+def get_workflow_hash(conn):
+    row = conn.execute("SELECT value FROM meta WHERE key = 'workflow_hash'").fetchone()
+    return row[0] if row else None
+
+def set_workflow_hash(conn, h):
+    conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('workflow_hash', ?)", (h,))
     conn.commit()
