@@ -1,5 +1,6 @@
 import hashlib
 import html
+import os
 import re
 import sys
 from datetime import datetime
@@ -34,6 +35,7 @@ def check_workflow_update(conn):
         bot.send("⏰ <b>Workflow actualizado</b>\nSe actualizó el workflow, nada por ahora.")
         db.set_workflow_hash(conn, h)
 
+TRIGGER = os.environ.get("TRIGGER", "cron")
 SOURCES = {"github": github, "gitlab": gitlab}
 
 def md_to_tg_html(text: str) -> str:
@@ -174,12 +176,15 @@ def poll_repos(conn):
 
 def main():
     conn = db.init_db()
-    check_workflow_update(conn)
-    process_telegram_commands(conn)
-    had_news = poll_repos(conn)
-    now = datetime.now(ZoneInfo("America/Santiago"))
-    if now.hour in (12, 15, 18, 21) and not had_news:
-        bot.send("⏰ <b>Workflow ejecutado</b>\nSin novedades por ahora.")
+    if TRIGGER == "telegram":
+        process_telegram_commands(conn)
+    else:
+        check_workflow_update(conn)
+        process_telegram_commands(conn)
+        had_news = poll_repos(conn)
+        now = datetime.now(ZoneInfo("America/Santiago"))
+        if now.hour in (12, 15, 18, 21) and not had_news:
+            bot.send("⏰ <b>Workflow ejecutado</b>\nSin novedades por ahora.")
     conn.close()
 
 if __name__ == "__main__":
